@@ -27,7 +27,11 @@ import org.dynamisengine.collision.bounds.Aabb;
 import org.dynamisengine.collision.geometry.Ray3D;
 import org.dynamisengine.collision.geometry.RaycastResult;
 import org.junit.jupiter.api.Test;
+import org.dynamisengine.meshforge.api.Meshes;
 import org.dynamisengine.meshforge.core.bounds.Aabbf;
+import org.dynamisengine.meshforge.core.mesh.Submesh;
+import org.dynamisengine.meshforge.pack.packer.MeshPacker;
+import org.dynamisengine.meshforge.api.Packers;
 import org.dynamisengine.meshforge.pack.buffer.Meshlet;
 import org.dynamisengine.meshforge.pack.buffer.MeshletBufferView;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
@@ -86,16 +90,52 @@ class PackedMeshCollisionShapeTest {
     }
 
     @Test
-    void raycastUsesMeshletConeAxisAsNormalApproximation() {
-        PackedMesh mesh = packedMesh(List.of(meshlet(new Aabbf(0, 0, 0, 1, 1, 1), 0f, 0f, 1f, -1f)));
-        PackedMeshCollisionShape shape = new PackedMeshCollisionShape(mesh, new Transformf().identity());
-        Ray3D ray = new Ray3D(-1, 0.5, 0.5, 1, 0, 0);
+    void enabledConeFacingRayIsHitAndSuppliesNormal() {
+        var bounds = new Aabbf(0, 0, 0, 1, 1, 1);
+        var shape = new PackedMeshCollisionShape(packedMesh(List.of(meshlet(bounds, -1, 1, 0, 1))), null);
+        var hit = shape.raycast(new Ray3D(-3, .5, .5, 1, 0, 0), null).orElseThrow();
+        assertEquals(3, hit.t(), 1e-6);
+        assertEquals(-Math.sqrt(.5), hit.normal().x(), 1e-6);
+        assertEquals(Math.sqrt(.5), hit.normal().y(), 1e-6);
+    }
 
-        RaycastResult hit = shape.raycast(ray, new Transformf().identity()).orElseThrow();
+    @Test
+    void rejectsBackfacingConeFromTheTransformedRayOrigin() {
+        var bounds = new Aabbf(0, 0, 0, 1, 1, 1);
+        var shape = new PackedMeshCollisionShape(packedMesh(List.of(meshlet(bounds, 1, 0, 0, 1))), translation(10, 0, 0));
+        assertTrue(shape.raycast(new Ray3D(7, .5, .5, 1, 0, 0), null).isEmpty());
+        assertTrue(shape.raycast(new Ray3D(13, .5, .5, -1, 0, 0), null).isPresent());
+    }
 
-        assertEquals(0.0, hit.normal().x(), 1e-9);
-        assertEquals(0.0, hit.normal().y(), 1e-9);
-        assertEquals(1.0, hit.normal().z(), 1e-9);
+    @Test
+    void disabledConeUsesTheHitBoxFaceNormal() {
+        var shape = new PackedMeshCollisionShape(packedMesh(List.of(
+                meshlet(new Aabbf(0, 0, 0, 1, 1, 1), 0, 0, 1, -1))), null);
+        var hit = shape.raycast(new Ray3D(-1, .5, .5, 1, 0, 0), null).orElseThrow();
+        assertEquals(-1, hit.normal().x(), 1e-6);
+        assertEquals(0, hit.normal().y(), 1e-6);
+        assertEquals(0, hit.normal().z(), 1e-6);
+    }
+
+    @Test
+    void packedOutwardWoundCubeHitsTheNearSide() {
+        var cube = Meshes.cube(1);
+        var indices = cube.indicesOrNull();
+        // The source cube is inward wound. Give the closed collision surface outward normals.
+        for (int i = 0; i < indices.length; i += 3) {
+            int swap = indices[i + 1];
+            indices[i + 1] = indices[i + 2];
+            indices[i + 2] = swap;
+        }
+        cube.setSubmeshes(java.util.stream.IntStream.range(0, 6)
+                .mapToObj(face -> new Submesh(face * 6, 6, face)).toList());
+        var packed = MeshPacker.pack(cube, Packers.realtimeWithMeshlets());
+        assertEquals(6, packed.meshletsOrNull().meshletCount());
+        var hit = new PackedMeshCollisionShape(packed, null)
+                .raycast(new Ray3D(-3, .2, .4, 1, 0, 0), null).orElseThrow();
+        assertEquals(2, hit.t(), 1e-6);
+        assertEquals(-1, hit.point().x(), 1e-6);
+        assertEquals(-1, packed.meshletsOrNull().meshlet(hit.meshletIndex()).coneAxisX(), 1e-6);
     }
 
     private static Transformf translation(float x, float y, float z) {
