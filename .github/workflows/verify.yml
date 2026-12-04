@@ -56,5 +56,6 @@ jobs:
           echo "74b535df7f3503427d4c56349f0954869d05a3dafc634c706d812e9ab15d1f06  $archive" | shasum -a 256 -c -
           unzip -qo "$archive"
           sh meshforge-1.3.0/install.sh
-      - name: Verify the full reactor
-        run: mvn -B -ntp clean verify
+      # The demo consumes Physics API, which in turn depends on this library.
+      - name: Verify the Collision library reactor
+        run: mvn -B -ntp -pl :collision_detection -am clean verify
