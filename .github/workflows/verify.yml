@@ -30,4 +30,25 @@ jobs:
           echo "74b535df7f3503427d4c56349f0954869d05a3dafc634c706d812e9ab15d1f06  $archive" | shasum -a 256 -c -
           unzip -qo "$archive"
           sh meshforge-1.3.0/install.sh
-      - run: mvn -B -ntp verify
+      - name: Install the local library for the demo's Physics API dependency
+        run: mvn -B -ntp -pl collision_detection -am -Dmaven.test.skip=true install
+      - name: Check out Animis core
+        uses: actions/checkout@v4
+        with:
+          repository: ljramones/animis
+          ref: 03a58af83063a855361db204641c9113a710ef56
+          path: .ci/animis
+          persist-credentials: false
+      - name: Install Animis core
+        run: mvn -B -ntp -f .ci/animis/pom.xml -pl animis -am -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Dgpg.skip=true install
+      - name: Check out Physics API
+        uses: actions/checkout@v4
+        with:
+          repository: ljramones/DynamisPhysics
+          ref: 524c7d35d750f986d2dd21b1868578a3b5567e9a
+          path: .ci/DynamisPhysics
+          persist-credentials: false
+      - name: Install Physics API
+        run: mvn -B -ntp -f .ci/DynamisPhysics/pom.xml -pl dynamisphysics-api -am -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Dgpg.skip=true install
+      - name: Verify the full reactor
+        run: mvn -B -ntp clean verify
