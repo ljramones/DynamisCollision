@@ -33,7 +33,7 @@ import org.dynamisengine.vectrix.core.Vector3f;
 
 /**
  * MeshForge-native collision shape backed by {@link PackedMesh}.
- * Current raycast is coarse and meshlet-aware (AABB + cone rejection, no triangle pass yet).
+ * Raycasts use single-sided meshlet cones and report approximate hits on meshlet bounds.
  */
 public final class PackedMeshCollisionShape implements CollisionShape {
 
@@ -88,6 +88,15 @@ public final class PackedMeshCollisionShape implements CollisionShape {
             return coarseWorldBoundsHit(ray, worldBounds);
         }
 
+        // The cone and its apex are in mesh space. A singular transform has no local ray origin.
+        Vector3f localOrigin = null;
+        Matrix4x3f normalMatrix = null;
+        float determinant = matrix.determinant();
+        if (determinant != 0 && Float.isFinite(determinant)) {
+            Matrix4x3f inverse = matrix.invert(new Matrix4x3f());
+            localOrigin = inverse.transformPosition(new Vector3f((float) ray.originX(), (float) ray.originY(), (float) ray.originZ()));
+            normalMatrix = inverse.transpose3x3();
+        }
         Vector3d rayDir = normalizedDirection(ray);
         double bestT = Double.POSITIVE_INFINITY;
         int bestMeshlet = -1;
@@ -102,17 +111,16 @@ public final class PackedMeshCollisionShape implements CollisionShape {
                 continue;
             }
 
-            Vector3f transformedAxis = matrix.transformDirection(
-                    new Vector3f(meshlet.coneAxisX(), meshlet.coneAxisY(), meshlet.coneAxisZ()),
-                    new Vector3f());
-            double axisLenSq = transformedAxis.lengthSquared();
+            var cone = meshlet.cullBounds();
+            if (localOrigin != null && cone.rejectsCamera(localOrigin.x(), localOrigin.y(), localOrigin.z())) {
+                continue;
+            }
             Vector3d candidateNormal = null;
-            if (axisLenSq > 0.0) {
-                transformedAxis.normalize();
-                candidateNormal = new Vector3d(transformedAxis.x(), transformedAxis.y(), transformedAxis.z());
-                double coneDot = rayDir.x() * transformedAxis.x() + rayDir.y() * transformedAxis.y() + rayDir.z() * transformedAxis.z();
-                if (coneDot < meshlet.coneCutoffCos()) {
-                    continue;
+            if (normalMatrix != null && cone.cutoff() < 1f) {
+                var axis = normalMatrix.transformDirection(new Vector3f(cone.axisX(), cone.axisY(), cone.axisZ()));
+                if (axis.lengthSquared() > 0 && Float.isFinite(axis.lengthSquared())) {
+                    axis.normalize();
+                    candidateNormal = new Vector3d(axis.x(), axis.y(), axis.z());
                 }
             }
 
