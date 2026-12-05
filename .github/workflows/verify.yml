@@ -56,6 +56,23 @@ jobs:
           echo "74b535df7f3503427d4c56349f0954869d05a3dafc634c706d812e9ab15d1f06  $archive" | shasum -a 256 -c -
           unzip -qo "$archive"
           sh meshforge-1.3.0/install.sh
-      # The demo consumes Physics API, which in turn depends on this library.
-      - name: Verify the Collision library reactor
-        run: mvn -B -ntp -pl :collision_detection -am clean verify
+      - name: Install animis-1.0.1
+        shell: bash
+        run: |
+          cd "$(mktemp -d "$RUNNER_TEMP/bundle.XXXXXXXX")"
+          archive=animis-1.0.1-maven.zip
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/ljramones/animis/releases/download/v1.0.1/$archive"
+          echo "f591315bb94a20d4a2a6acd9685b596f5ccb6935efa91c01f723f464ae9d8bea  $archive" | shasum -a 256 -c -
+          unzip -q "$archive"
+          sh animis-1.0.1/install.sh "-Dmaven.repo.local=$MAVEN_REPOSITORY"
+      - name: Install dynamisphysics-0.3.1
+        shell: bash
+        run: |
+          cd "$(mktemp -d "$RUNNER_TEMP/bundle.XXXXXXXX")"
+          archive=dynamisphysics-0.3.1-maven.zip
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/ljramones/DynamisPhysics/releases/download/v0.3.1/$archive"
+          echo "7344574fa845b6ad5c4bbc6fc5c9d56f5820175dd04715c337a0fdc298198a53  $archive" | shasum -a 256 -c -
+          unzip -q "$archive"
+          sh dynamisphysics-0.3.1/install.sh "-Dmaven.repo.local=$MAVEN_REPOSITORY"
+      - name: Verify the full reactor, including the demo
+        run: mvn -B -ntp clean verify

@@ -23,11 +23,7 @@
     <dependency>
       <groupId>org.dynamisengine.physics</groupId>
       <artifactId>dynamisphysics-api</artifactId>
-      <version>0.3.1-SNAPSHOT</version>
-    </dependency>
-    <dependency>
-      <groupId>org.dynamisengine</groupId>
-      <artifactId>meshforge</artifactId>
+      <version>0.3.1</version>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
